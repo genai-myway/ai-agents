@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "composio-toolkit-agent"
+version = "0.1.0"
+description = "Configurable LangChain agent for Composio toolkits"
+requires-python = ">=3.11"
+dependencies = [
+    "composio>=0.22.1",
+    "composio-langchain>=0.10.0",
+    "langchain>=1.0,<2",
+    "langchain-anthropic>=1.0",
+    "langchain-google-genai>=2.1",
+    "pydantic>=2.7",
+    "python-dotenv>=1.0",
+]
+
+[project.scripts]
+composio-agent = "composio_agent.cli:main"
+
+[dependency-groups]
+dev = ["ipykernel"]
+
+[tool.setuptools.packages.find]
+include = ["composio_agent*"]
