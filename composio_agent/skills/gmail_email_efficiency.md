@@ -5,8 +5,8 @@ context unless the user's task depends on message content.
 
 1. Start with `GMAIL_FETCH_EMAILS` to search and identify candidate messages.
    The wrapper leaves Composio's payload setting at its action default unless
-   explicitly supplied, then returns only message IDs to the model. Only
-   schema-supported inputs are forwarded.
+   explicitly supplied, then returns message IDs, senders, subjects, timestamps,
+   and labels when available. Only schema-supported inputs are forwarded.
 2. Use sender, subject, date, labels, previews, and message IDs for tasks such
    as listing, filtering, deleting, archiving, or marking messages. Do not fetch
    bodies for those tasks.

@@ -8,12 +8,24 @@ from langchain_core.tools import BaseTool, StructuredTool
 from langchain.tools import tool
 from pydantic import BaseModel, Field
 
+from .email_body import compact_message
 from .skills import load_skill_content
 
 
-def _message_ids(value: Any) -> list[str]:
-    """Extract message IDs from Composio's wrapped Gmail response shapes."""
-    found: list[str] = []
+class GmailMessageMetadata(BaseModel):
+    """Fields exposed to the model for each search result."""
+
+    messageId: str
+    sender: str | None = None
+    subject: str | None = None
+    messageTimestamp: str | None = None
+    labelIds: list[str] = Field(default_factory=list)
+
+
+def _message_metadata(value: Any) -> list[dict[str, Any]]:
+    """Project wrapped Gmail results onto the small public schema."""
+    found: list[dict[str, Any]] = []
+    seen: set[str] = set()
 
     def visit(node: Any) -> None:
         if isinstance(node, dict):
@@ -22,8 +34,14 @@ def _message_ids(value: Any) -> list[str]:
                 for message in messages:
                     if isinstance(message, dict):
                         message_id = message.get("messageId")
-                        if isinstance(message_id, str) and message_id and message_id not in found:
-                            found.append(message_id)
+                        if isinstance(message_id, str) and message_id and message_id not in seen:
+                            metadata = GmailMessageMetadata.model_validate({
+                                key: message[key]
+                                for key in GmailMessageMetadata.model_fields
+                                if key in message
+                            })
+                            found.append(metadata.model_dump(exclude_none=True))
+                            seen.add(message_id)
             for child in node.values():
                 visit(child)
         elif isinstance(node, list):
@@ -70,12 +88,35 @@ class GmailSearchInput(BaseModel):
     )
 
 
+def _wrap_message_fetch(fetch_one: BaseTool) -> BaseTool:
+    def fetch_clean_message(**arguments: Any) -> dict[str, str]:
+        # The wrapper needs the body; metadata/minimal formats omit it.
+        if "format" in getattr(fetch_one.args_schema, "model_fields", {}):
+            arguments["format"] = "full"
+        return compact_message(
+            fetch_one.invoke(arguments),
+            message_id=arguments.get("message_id") or arguments.get("messageId"),
+        )
+
+    return StructuredTool(
+        name=fetch_one.name,
+        description=(
+            "Fetch one Gmail message by ID and return its cleaned text body. "
+            "Use after search when the task requires message content."
+        ),
+        args_schema=fetch_one.args_schema,
+        func=fetch_clean_message,
+    )
+
+
 def make_gmail_tools(tools: list[BaseTool]) -> list[BaseTool]:
     """Wrap Gmail listing with a stable public input schema."""
     by_name = {tool.name.upper(): tool for tool in tools}
     fetch_list = by_name.get("GMAIL_FETCH_EMAILS")
+    fetch_one = by_name.get("GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID")
+    wrapped = [_wrap_message_fetch(tool) if tool is fetch_one else tool for tool in tools]
     if fetch_list is None:
-        return tools
+        return wrapped
 
     # Action schemas vary between Composio versions. Translate this stable,
     # intentionally small public schema into only fields the active action
@@ -110,12 +151,13 @@ def make_gmail_tools(tools: list[BaseTool]) -> list[BaseTool]:
             result.get("successful") is False or result.get("error")
         ):
             raise RuntimeError(str(result.get("error") or "Gmail search failed."))
-        return _message_ids(result)
+        return _message_metadata(result)
 
     metadata_tool = StructuredTool(
         name=fetch_list.name,
         description=(
-            "Search/list Gmail messages and return only their messageId values. "
+            "Search/list Gmail messages and return messageId, sender, subject, "
+            "messageTimestamp and labelIds when available. "
             "Use the single-message fetch action when the user needs specific "
             "message content."
         ),
@@ -123,12 +165,4 @@ def make_gmail_tools(tools: list[BaseTool]) -> list[BaseTool]:
         func=fetch_metadata,
     )
 
-    wrapped = [metadata_tool if tool is fetch_list else tool for tool in tools]
-    fetch_one = by_name.get("GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID")
-    if fetch_one is not None:
-        fetch_one.description = (
-            (fetch_one.description or "Fetch one Gmail message by its message ID.")
-            + " Use only after metadata search has shortlisted a specific message, "
-            "and only when the user's task requires its full content."
-        )
-    return wrapped
+    return [metadata_tool if tool is fetch_list else tool for tool in wrapped]
