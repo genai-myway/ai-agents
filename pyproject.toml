@@ -11,10 +11,12 @@ dependencies = [
     "composio>=0.22.1",
     "composio-langchain>=0.10.0",
     "langchain>=1.0,<2",
+    "langgraph>=1.0,<2",
+    "langsmith>=0.16.1",
     "langchain-anthropic>=1.0",
     "langchain-google-genai>=2.1",
     "pydantic>=2.7",
-    "python-dotenv>=1.0",
+    "python-dotenv>=1.0"
 ]
 
 [project.scripts]
@@ -25,3 +27,6 @@ dev = ["ipykernel"]
 
 [tool.setuptools.packages.find]
 include = ["composio_agent*"]
+
+[tool.setuptools.package-data]
+composio_agent = ["skills/*.md"]

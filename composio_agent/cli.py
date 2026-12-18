@@ -9,18 +9,35 @@ def main() -> None:
     """Read a request, invoke the agent, and print its response."""
     parser = argparse.ArgumentParser(description="Ask the Composio toolkit agent.")
     parser.add_argument("prompt", nargs="*", help="Request for the agent")
+    parser.add_argument(
+        "--conversation-id",
+        default="default",
+        help="Conversation thread to continue (default: default).",
+    )
+    parser.add_argument(
+        "--interactive",
+        action="store_true",
+        help="Keep chatting in this process and retain conversation memory.",
+    )
     args = parser.parse_args()
-    prompt = " ".join(args.prompt).strip() or input("You: ").strip()
-    if not prompt:
+    prompt = " ".join(args.prompt).strip()
+    if not prompt and not args.interactive:
+        prompt = input("You: ").strip()
+    if not prompt and not args.interactive:
         parser.error("Provide a prompt as an argument or on standard input.")
 
-    response = create_agent_app().invoke(AgentRequest(query=prompt))
-    print(f"Status: {response.status}")
-    print(f"Provider & model: {response.provider_model}")
-    print(f"Summary: {response.summary}")
-    print(f"Reasoning summary: {response.reasoning_summary}")
-    tools = ", ".join(response.tools_used) if response.tools_used else "None"
-    print(f"Tools used: {tools}")
+    agent = create_agent_app()
+    while True:
+        if prompt:
+            response = agent.invoke(
+                AgentRequest(query=prompt, conversation_id=args.conversation_id)
+            )
+            print(response)
+        if not args.interactive:
+            break
+        prompt = input("You: ").strip()
+        if prompt.lower() in {"/exit", "/quit"}:
+            break
 
 
 if __name__ == "__main__":

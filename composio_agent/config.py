@@ -8,10 +8,15 @@ from dotenv import load_dotenv
 
 
 DEFAULT_TOOLKIT_TOOLS = {
-    "gmail": ("GMAIL_FETCH_EMAILS", "GMAIL_CREATE_EMAIL_DRAFT"),
+    "gmail": (
+        "GMAIL_FETCH_EMAILS",
+        "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID",
+        "GMAIL_CREATE_EMAIL_DRAFT",
+        "GMAIL_BATCH_DELETE_MESSAGES",
+    ),
     "googlecalendar": (
         "GOOGLECALENDAR_EVENTS_LIST",
-        "GOOGLECALENDAR_CREATE_EVENT",
+        "GOOGLECALENDAR_CREATE_EVENT"
     ),
 }
 
@@ -36,6 +41,11 @@ class Settings:
         gemini_model: Model identifier selected for Gemini requests.
         anthropic_model: Model identifier selected for Anthropic requests.
         toolkit_tools: Allowed actions grouped by Composio toolkit slug.
+        langsmith_tracing: Whether LangChain runs should be sent to LangSmith.
+        langsmith_api_key: Credential used by LangSmith tracing when enabled.
+        langsmith_workspace_id: Optional workspace selector for API keys that
+            can access multiple LangSmith workspaces.
+        langsmith_endpoint: Optional regional or self-hosted LangSmith URL.
     """
 
     llm_provider: str = "gemini"
@@ -45,6 +55,10 @@ class Settings:
     composio_user_id: str | None = None
     gemini_model: str = "gemini-3.8-flash"
     anthropic_model: str = "claude-sonnet-4-6"
+    langsmith_tracing: bool = False
+    langsmith_api_key: str | None = None
+    langsmith_workspace_id: str | None = None
+    langsmith_endpoint: str | None = None
     toolkit_tools: dict[str, tuple[str, ...]] = field(
         default_factory=lambda: dict(DEFAULT_TOOLKIT_TOOLS)
     )
@@ -58,6 +72,10 @@ class Settings:
         precedence. Reference: https://saurabh-kumar.com/python-dotenv/
         """
         load_dotenv()
+        tracing_setting = os.getenv("LANGSMITH_TRACING", "false").strip().lower()
+        if tracing_setting not in {"true", "false", "1", "0", "yes", "no"}:
+            raise ValueError("LANGSMITH_TRACING must be true or false.")
+
         raw_tool_config = os.getenv("COMPOSIO_TOOLKIT_TOOLS")
         if raw_tool_config:
             # Parse the allowlist as JSON so a growing toolkit catalog remains
@@ -90,5 +108,9 @@ class Settings:
             composio_user_id=os.getenv("COMPOSIO_USER_ID"),
             gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
             anthropic_model=os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-6"),
+            langsmith_tracing=tracing_setting in {"true", "1", "yes"},
+            langsmith_api_key=os.getenv("LANGSMITH_API_KEY"),
+            langsmith_workspace_id=os.getenv("LANGSMITH_WORKSPACE_ID"),
+            langsmith_endpoint=os.getenv("LANGSMITH_ENDPOINT"),
             toolkit_tools=toolkit_tools,
         )
